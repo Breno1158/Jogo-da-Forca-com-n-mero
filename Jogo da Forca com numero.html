@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Jogo</title>
+  <style>
+    :root{
+      --light:#f6f0fa; /* fundo lilás claro */
+      --dark:#2e2e2e;
+      --accent:#7b5ea7;
+    }
+    html,body{height:100%;margin:0}
+    body{
+      background:var(--light);
+      color:var(--dark);
+      font-family:system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+      display:flex;align-items:center;justify-content:center;padding:20px;
+      background-image:
+        radial-gradient(circle at 20% 20%, #d8c8f0 2px, transparent 3px),
+        radial-gradient(circle at 80% 40%, #cbbbe6 2px, transparent 3px),
+        radial-gradient(circle at 40% 80%, #e0d2f5 2px, transparent 3px),
+        radial-gradient(circle at 70% 70%, #c9b7e3 2px, transparent 3px);
+      background-size: 120px 120px;
+    }
+    .card{
+      width:100%;max-width:440px;background:#fff;
+      border-radius:16px;box-shadow:0 6px 20px rgba(0,0,0,0.15);padding:20px;box-sizing:border-box;
+    }
+    .hint{
+      background:var(--accent);color:#fff;padding:12px;border-radius:8px;text-align:center;font-weight:600;
+      font-size:15px;letter-spacing:0.2px;margin-bottom:16px;
+    }
+    .play-area{display:flex;gap:12px}
+    .left{flex:1;display:flex;flex-direction:column;align-items:center;gap:12px}
+    .gallows{width:140px;height:180px}
+    svg{width:100%;height:100%}
+    .word{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+    .slot{min-width:20px;height:36px;border-bottom:3px solid var(--dark);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:var(--dark);}
+    .controls{margin-top:10px}
+    .keys{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:10px}
+    .key{padding:12px 8px;border-radius:8px;background:var(--accent);color:#fff;font-weight:600;text-align:center;user-select:none;touch-action:manipulation;transition:0.2s}
+    .key:hover{background:#674d93}
+    .key.disabled{opacity:0.35;pointer-events:none}
+    .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.6);backdrop-filter:blur(3px);}
+    .message{background:#fff;color:var(--dark);padding:20px 24px;border-radius:14px;font-weight:700;text-align:center;max-width:320px;box-shadow:0 6px 16px rgba(0,0,0,0.2)}
+    .btn-restart{margin-top:14px;display:inline-block;background:var(--accent);color:#fff;padding:10px 16px;border-radius:10px;font-weight:600;cursor:pointer;transition:0.2s}
+    .btn-restart:hover{background:#674d93}
+  </style>
+</head>
+<body>
+  <div class="card" role="application">
+    <div class="hint">DICA: é o número de uma princesa muito linda!</div>
+
+    <div class="play-area">
+      <div class="left">
+        <div class="gallows" aria-hidden="true">
+          <svg viewBox="0 0 120 160" id="hang">
+            <g stroke="#3a3a3a" stroke-width="3" fill="none">
+              <path id="base" d="M10 150 L110 150"/>
+              <path id="post" d="M30 150 L30 10"/>
+              <path id="beam" d="M30 10 L80 10"/>
+              <path id="rope" d="M80 10 L80 30"/>
+            </g>
+            <g id="parts" stroke="#3a3a3a" stroke-width="3" fill="none" style="display:none">
+              <circle id="head" cx="80" cy="40" r="10" fill="none"/>
+              <path id="body" d="M80 50 L80 85"/>
+              <path id="leftArm" d="M80 60 L66 74"/>
+              <path id="rightArm" d="M80 60 L94 74"/>
+              <path id="leftLeg" d="M80 85 L66 105"/>
+              <path id="rightLeg" d="M80 85 L94 105"/>
+            </g>
+          </svg>
+        </div>
+
+        <div class="controls">
+          <div class="word" id="word"></div>
+          <div class="keys" id="keys"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="overlayWin" class="overlay" style="display:none">
+    <div class="message">
+      Você acertou! Parabéns!
+    </div>
+  </div>
+
+  <div id="overlayLose" class="overlay" style="display:none">
+    <div class="message">
+      Você errou!<br>
+      <span style="font-weight:400">O número correto era: 15 99782-9859</span>
+      <div class="btn-restart" onclick="restartGame()">JOGAR NOVAMENTE</div>
+    </div>
+  </div>
+
+  <script>
+    (function(){
+      const secret = '15 99782-9859';
+      const normalized = secret.split('');
+      const wordEl = document.getElementById('word');
+      const keysEl = document.getElementById('keys');
+      const parts = document.querySelectorAll('#parts > *');
+      const partsGroup = document.getElementById('parts');
+      const overlayWin = document.getElementById('overlayWin');
+      const overlayLose = document.getElementById('overlayLose');
+      let wrong = 0;
+
+      function renderSlots(){
+        wordEl.innerHTML = '';
+        normalized.forEach(ch => {
+          const slot = document.createElement('div');
+          slot.className = 'slot';
+          if(ch === ' '){ slot.textContent = '\u00A0'; slot.style.borderBottom='0'; slot.style.width='12px' }
+          else if(ch === '-') { slot.textContent = '-'; slot.style.opacity='0.3' }
+          else { slot.textContent = '_'; }
+          wordEl.appendChild(slot);
+        })
+      }
+
+      const keys = ['1','2','3','4','5','6','7','8','9','0','-'];
+      keys.forEach(k =>{
+        const b = document.createElement('div');
+        b.className = 'key'; b.textContent = k;
+        b.addEventListener('click', ()=> tryGuess(k,b));
+        keysEl.appendChild(b);
+      })
+
+      function tryGuess(ch, btn){
+        btn.classList.add('disabled');
+        let hit = false;
+        normalized.forEach((c,i)=>{
+          if(c === ch){
+            const slot = wordEl.children[i];
+            slot.textContent = ch; slot.style.opacity='1'; hit=true;
+          }
+        })
+        if(!hit){ wrong++; updateHangman(); }
+        checkEnd();
+      }
+
+      function updateHangman(){
+        partsGroup.style.display='inline';
+        for(let i=0;i<parts.length;i++){
+          parts[i].style.display = i < wrong ? 'block' : 'none';
+        }
+        if(wrong >= parts.length){
+          revealAll();
+          overlayLose.style.display = 'flex';
+        }
+      }
+
+      function revealAll(){
+        normalized.forEach((c,i)=>{
+          if(c !== ' '){ const slot = wordEl.children[i]; slot.textContent = c; slot.style.opacity='1'}
+        })
+      }
+
+      function checkEnd(){
+        let solved = true;
+        normalized.forEach((c,i)=>{
+          if(c !== ' ' && wordEl.children[i].textContent !== c) solved = false;
+        })
+        if(solved){
+          revealAll();
+          document.querySelectorAll('.key').forEach(k=>k.classList.add('disabled'));
+          overlayWin.style.display = 'flex';
+        }
+      }
+
+      window.addEventListener('keydown', (e)=>{
+        const key = e.key;
+        if(keys.includes(key)){
+          const btns = Array.from(document.querySelectorAll('.key'));
+          const btn = btns.find(b=>b.textContent===key);
+          if(btn && !btn.classList.contains('disabled')) tryGuess(key, btn);
+        }
+      })
+
+      window.restartGame = function(){
+        wrong=0;
+        parts.forEach(p=>p.style.display='none');
+        document.querySelectorAll('.key').forEach(k=>k.classList.remove('disabled'));
+        renderSlots();
+        overlayLose.style.display='none';
+      }
+
+      renderSlots();
+    })();
+  </script>
+</body>
+</html>
